@@ -4,44 +4,45 @@ import os
 
 
 def solvable(p):
-    # p[cell] = goal cell of its tile (blank as tile 16, goal cell 15). The
-    # permutation's parity must match that of the blank's taxicab distance
-    # from cell 15, whose parity is that of row + column = (b >> 2) + b.
-    x = p.index(15)
+    # p: the board (a copy, sorted in place). Tile t's goal cell is (t - 1) & 15
+    # (the blank's is 15). The parity of the swaps that sort it must match that
+    # of the blank's taxicab distance from cell 15: of row + column, (b >> 2) + b.
+    x = p.index(0)
     x += x >> 2
     for i in range(16):
-        j = p[i]
-        while j != i:
-            p[i] = p[j]
-            p[j] = j
-            j = p[i]
+        g = (p[i] - 1) & 15
+        while g != i:
+            p[i] = p[g]
+            p[g] = (g + 1) & 15
+            g = (p[i] - 1) & 15
             x += 1
     return not x & 1
 
 
 def tables():
-    # N[b][p]: the blank's moves from cell b in D, L, R, U order, without the
-    # move back to cell p (16: none), each as (new blank cell, delta, N[new][b]).
+    # N[b, p]: the blank's moves from cell b in D, L, R, U order, without the
+    # move back to cell p (16: none), each as (new blank cell, delta, N[new, b]).
     # delta[tile] is the change of the Manhattan sum when that tile slides into
-    # b; it depends only on the line crossed and the tile's goal row or column.
-    T = range(16)
-    up = [[1 if (t - 1) >> 2 > k else -1 for t in T] for k in (0, 1, 2)]
-    left = [[1 if (t - 1) & 3 > k else -1 for t in T] for k in (0, 1, 2)]
-    N = [[[] for p in range(17)] for b in T]
-    for b in T:
+    # b: -1 toward its goal row or column, +1 away (entry 0 is never read).
+    # Tile t's goal row is (t - 1) >> 2 and its goal column (t - 1) & 3.
+    N = {}
+    for b in range(16):
         r = b >> 2
         c = b & 3
         m = []
-        if r < 3:
-            m.append((b + 4, up[r]))
-        if c:
-            m.append((b - 1, [-x for x in left[c - 1]]))
-        if c < 3:
-            m.append((b + 1, left[c]))
-        if r:
-            m.append((b - 4, [-x for x in up[r - 1]]))
-        for p in [x[0] for x in m] + [16]:
-            N[b][p] += [(nb, d, N[nb][b]) for nb, d in m if nb != p]
+        if r < 3:  # D: the tile below moves up into row r
+            m.append((b + 4, [-1] * (4 * r + 5) + [1] * (11 - 4 * r)))
+        if c:  # L: the tile on the left moves right into column c
+            m.append((b - 1, ([-1] + [1] * c + [-1] * (3 - c)) * 4))
+        if c < 3:  # R: the tile on the right moves left into column c
+            m.append((b + 1, ([1] + [-1] * (c + 1) + [1] * (2 - c)) * 4))
+        if r:  # U: the tile above moves down into row r
+            m.append((b - 4, [1] * (4 * r + 1) + [-1] * (15 - 4 * r)))
+        for p, _ in m + [(16, 0)]:
+            k = N.setdefault((b, p), [])
+            for nb, d in m:
+                if nb != p:
+                    k.append((nb, d, N.setdefault((nb, b), [])))
     return N
 
 
@@ -94,12 +95,13 @@ def solve(s, h, N):
         return False
 
     b = s.index(0)
-    kids = N[b][16]
+    kids = N[b, 16]
     if not tight(b, kids, h):
         bound = h + 2
         while not dfs(b, kids, bound, h):
             bound += 2
-    return "".join([" RU DL"[x] for x in reversed(path)])
+    # nb - b is 4, -1, 1 or -4: index " RU DL" for D, L, R, U
+    return "".join(map(" RU DL".__getitem__, reversed(path)))
 
 
 def main():
@@ -115,7 +117,7 @@ def main():
         a = memo.get(key)
         if a is None:
             s = list(key)
-            if solvable([(t - 1) & 15 for t in s]):
+            if solvable(list(key)):
                 h = 0
                 for c in range(16):
                     t = s[c] - 1
