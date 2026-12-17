@@ -1,31 +1,22 @@
-"""15-puzzle speed sprint: canonical shortest solutions (first in D, L, R, U
-order), or the word unsolvable.
-
-Reads the one test file in MAKEFUN_INPUT_DIR (else /input): the count T, then
-each board as four lines of four numbers. Writes <id>.out in
-MAKEFUN_OUTPUT_DIR (else /output): one line per board, in input order.
-"""
+"""15-puzzle speed sprint: each board's first shortest solution in D, L, R, U
+order, or unsolvable (input and output as RULES.txt gives them)."""
 import os
 
 
-def solvable(board):
-    # parity of the permutation (blank as tile 16, goal at cell 15) must match
-    # the parity of the blank's taxicab distance from its goal cell
-    perm = [(t - 1) if t else 15 for t in board]  # cell -> goal cell of its tile
-    seen = [False] * 16
-    swaps = 0
+def solvable(p):
+    # p[cell] = goal cell of its tile (blank as tile 16, goal cell 15). The
+    # permutation's parity must match that of the blank's taxicab distance
+    # from cell 15, whose parity is that of row + column = (b >> 2) + b.
+    x = p.index(15)
+    x += x >> 2
     for i in range(16):
-        if not seen[i]:
-            j = i
-            n = 0
-            while not seen[j]:
-                seen[j] = True
-                j = perm[j]
-                n += 1
-            swaps += n - 1
-    b = board.index(0)
-    dist = (3 - b // 4) + (3 - b % 4)
-    return swaps % 2 == dist % 2
+        j = p[i]
+        while j != i:
+            p[i] = p[j]
+            p[j] = j
+            j = p[i]
+            x += 1
+    return not x & 1
 
 
 def tables():
@@ -89,18 +80,16 @@ def main():
     in_dir = os.environ.get("MAKEFUN_INPUT_DIR") or "/input"
     out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
     name = [f for f in os.listdir(in_dir) if f[0] != "."][0]
-    with open(os.path.join(in_dir, name)) as fh:
-        nums = list(map(int, fh.read().split()))
-    count = nums[0]
+    nums = list(map(int, open(in_dir + "/" + name).read().split()))
     N = None
     answers = []
     memo = {}
-    for i in range(1, 16 * count, 16):
+    for i in range(1, 16 * nums[0], 16):
         key = tuple(nums[i:i + 16])
         a = memo.get(key)
         if a is None:
             s = list(key)
-            if solvable(s):
+            if solvable([(t - 1) & 15 for t in s]):
                 h = 0
                 for c in range(16):
                     t = s[c] - 1
@@ -116,9 +105,7 @@ def main():
                 a = "unsolvable"
             memo[key] = a
         answers.append(a)
-    stem = name[:-3] if name.endswith(".in") else name
-    with open(os.path.join(out_dir, stem + ".out"), "w") as fh:
-        fh.write("\n".join(answers) + "\n")
+    open(out_dir + "/" + name.removesuffix(".in") + ".out", "w").write("\n".join(answers) + "\n")
 
 
 if __name__ == "__main__":
